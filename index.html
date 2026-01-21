@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Kumruoğlu Aile Sitesi</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  #loginDiv, #adminDiv, #treeDiv, #chatDiv { max-width:800px; margin:auto; }
+  #messages { border:1px solid #ccc; padding:10px; height:300px; overflow-y:scroll; margin-bottom:10px; }
+  #input { width:70%; padding:5px; }
+  #send { padding:5px 10px; }
+  .member { border:1px solid #888; padding:5px; margin:5px; display:inline-block; text-align:center; width:120px; }
+  .member img { width:100px; height:100px; display:block; margin:auto; }
+  #membersList div { margin-bottom:5px; }
+  button { cursor:pointer; }
+</style>
+</head>
+<body>
+
+<div id="loginDiv">
+  <h2>Giriş Yap</h2>
+  <input type="text" id="username" placeholder="Kullanıcı Adı"><br><br>
+  <input type="password" id="password" placeholder="Şifre"><br><br>
+  <button id="loginBtn">Giriş</button>
+  <p id="loginMsg" style="color:red;"></p>
+</div>
+
+<div id="adminDiv" style="display:none;">
+  <h2>Admin Paneli</h2>
+  <input type="text" id="newMember" placeholder="Yeni Üye İsmi">
+  <button id="addMember">Üye Ekle</button>
+  <div id="membersList"></div>
+  <button id="finishAdmin">Aile Ağacını Görüntüle</button>
+</div>
+
+<div id="treeDiv" style="display:none;">
+  <h2>Kumruoğlu Aile Ağacı</h2>
+  <div id="membersTree"></div>
+  <button id="openChat">Mesajlaşma Aç</button>
+</div>
+
+<div id="chatDiv" style="display:none;">
+  <h2>Grup Mesajlaşma</h2>
+  <div id="messages"></div>
+  <input type="text" id="input" placeholder="Mesaj yaz...">
+  <button id="send">Gönder</button>
+  <br><br>
+  <input type="file" id="photoInput">
+  <button id="uploadPhoto">Foto Yükle</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-storage.js";
+
+// 🔹 Firebase Config
+const firebaseConfig = {
+  apiKey: "AIzaSyCOuIZr0osuc_Pd49DxzE1v-si3nPs_qnc",
+  authDomain: "kumru-47682.firebaseapp.com",
+  projectId: "kumru-47682",
+  storageBucket: "kumru-47682.appspot.com",
+  messagingSenderId: "234173086069",
+  appId: "1:234173086069:web:caca7cb3a57df11edd3b3c"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+// Login
+const loginDiv = document.getElementById('loginDiv');
+const adminDiv = document.getElementById('adminDiv');
+const usernameInput = document.getElementById('username');
+const passwordInput = document.getElementById('password');
+const loginBtn = document.getElementById('loginBtn');
+const loginMsg = document.getElementById('loginMsg');
+
+let currentUser = "";
+const adminUsers = { "musti123":"07musta07!!" };
+
+loginBtn.addEventListener('click', async ()=>{
+  const user = usernameInput.value.trim();
+  const pass = passwordInput.value.trim();
+  if(user==="") return;
+  // Admin kontrol
+  if(adminUsers[user] && adminUsers[user]===pass){
+    currentUser = user;
+    loginDiv.style.display="none";
+    adminDiv.style.display="block";
+    loadMembersList();
+    return;
+  }
+  // Normal kullanıcı kontrol
+  const userDoc = await getDoc(doc(db,"users",user));
+  if(userDoc.exists() && userDoc.data().password === pass){
+    currentUser = user;
+    loginDiv.style.display="none";
+    treeDiv.style.display="block";
+    loadTree();
+    return;
+  }
+  loginMsg.textContent="Hatalı kullanıcı adı veya şifre";
+});
+
+// Admin üye ekleme
+const newMember = document.getElementById('newMember');
+const addMember = document.getElementById('addMember');
+const membersList = document.getElementById('membersList');
+
+addMember.addEventListener('click', async ()=>{
+  const name = newMember.value.trim();
+  if(name==="") return;
+  await setDoc(doc(db,"users",name),{ name, photo:null, password:"user123" });
+  newMember.value="";
+});
+
+function loadMembersList(){
+  membersList.innerHTML="";
+  const usersCol = collection(db,"users");
+  onSnapshot(usersCol,snapshot=>{
+    membersList.innerHTML="";
+    snapshot.forEach(doc=>{
+      const data = doc.data();
+      const div = document.createElement('div');
+      div.textContent=data.name + " (Şifre: " + data.password + ")";
+      membersList.appendChild(div);
+    });
+  });
+}
+
+// Aile ağacı
+const finishAdmin = document.getElementById('finishAdmin');
+const membersTree = document.getElementById('membersTree');
+
+finishAdmin.addEventListener('click', ()=>{
+  adminDiv.style.display="none";
+  treeDiv.style.display="block";
+  loadTree();
+});
+
+function loadTree(){
+  membersTree.innerHTML="";
+  const usersCol = collection(db,"users");
+  onSnapshot(usersCol,snapshot=>{
+    membersTree.innerHTML="";
+    snapshot.forEach(doc=>{
+      const data = doc.data();
+      const div = document.createElement('div');
+      div.className="member";
+      div.innerHTML=`<strong>${data.name}</strong><br>
+      <img src="${data.photo || 'https://via.placeholder.com/100'}">`;
+      membersTree.appendChild(div);
+    });
+  });
+}
+
+// Mesajlaşma aç
+const openChat = document.getElementById('openChat');
+const chatDiv = document.getElementById('chatDiv');
+
+openChat.addEventListener('click', ()=>{
+  treeDiv.style.display="none";
+  chatDiv.style.display="block";
+  startChat();
+});
+
+// Grup mesajlaşma
+const messagesDiv = document.getElementById('messages');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+
+function startChat(){
+  sendBtn.addEventListener('click', async ()=>{
+    if(input.value.trim()==="") return;
+    await addDoc(collection(db,"groupMessages"),{
+      user:currentUser,
+      text:input.value,
+      time:Date.now()
+    });
+    input.value="";
+  });
+
+  const q = query(collection(db,"groupMessages"), orderBy("time"));
+  onSnapshot(q,snapshot=>{
+    messagesDiv.innerHTML="";
+    snapshot.forEach(doc=>{
+      const msg = doc.data();
+      messagesDiv.innerHTML += `<p><b>${msg.user}:</b> ${msg.text}</p>`;
+    });
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  });
+}
+
+// Foto yükleme
+const photoInput = document.getElementById('photoInput');
+const uploadPhoto = document.getElementById('uploadPhoto');
+
+uploadPhoto.addEventListener('click', async ()=>{
+  if(!currentUser) return alert("Önce giriş yap!");
+  if(photoInput.files.length===0) return alert("Foto seç!");
+  const file = photoInput.files[0];
+  const storageRef = ref(storage,"photos/"+currentUser+".jpg");
+  await uploadBytes(storageRef,file);
+  const url = await getDownloadURL(storageRef);
+  await setDoc(doc(db,"users",currentUser),{
+    name:currentUser,
+    photo:url,
+    password: adminUsers[currentUser] || (await getDoc(doc(db,"users",currentUser))).data().password
+  }, {merge:true});
+  photoInput.value="";
+});
+</script>
+
+</body>
+</html>
